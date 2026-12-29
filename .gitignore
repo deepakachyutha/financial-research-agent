@@ -1,8 +1,28 @@
+# Secrets: never commit these
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Python
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Test and lint output
 .pytest_cache/
 .ruff_cache/
 .coverage
-dist/
+htmlcov/
+
+# Editors, system files and logs
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Personal notes
+private-notes/

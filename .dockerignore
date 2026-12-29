@@ -1,9 +1,16 @@
+# Docker reads these from the project root, so nested files need **/
 .env
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-.ruff_cache/
-.coverage
-dist/
+.env.*
 .git
+.github
+.venv
+docs
+eval
+tests
+**/__pycache__
+**/*.pyc
+**/.DS_Store
+.pytest_cache
+.ruff_cache
+.coverage
+*.log

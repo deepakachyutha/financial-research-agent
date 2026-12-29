@@ -1,41 +1,97 @@
 # Financial Research Agent
 
-Give it a US ticker. Five data agents read SEC filings, XBRL financials, prices, macro data and news. A bull analyst
-and a bear analyst argue the case, and a rule-based fact checker removes any claim its evidence does not support.
-You get a sourced report, answers to questions about the filings, and a model portfolio with a walk-forward backtest.
+[![CI](https://github.com/deepakachyutha/financial-research-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/deepakachyutha/financial-research-agent/actions/workflows/ci.yml)
 
-It runs without any paid API key. Adding an OpenAI key replaces the rule-based writer with a language model; the
-numbers, the score and the fact checker stay the same.
+A multi-agent equity research system in which **language models may argue but not assert**: every sentence in a report
+must cite evidence, and a rule-based checker removes the ones its evidence does not support.
+
+Give it a US ticker. Five data agents read SEC filings, XBRL financials, prices, macro data and news, then a bull analyst
+and a bear analyst argue the case. You get a sourced report, cited answers to questions about the filings, and a model
+portfolio with a walk-forward backtest.
+
+![A research report on Apple with a score, a summary, and a source under every claim](docs/images/report.png)
 
 > For education and research only. This is not investment advice.
 
-![A research report on Apple with a score, a summary, and a source under every claim](docs/images/report.png)
+## Results
+
+Measured on live data in December 2026. [The evaluation](docs/EVALUATION.md) has the method, intervals and limits.
+
+| Question | Result |
+|---|---|
+| Does the checker accept true claims? | 146 of 146 faithful paraphrases, across 10 companies |
+| Does it catch wrong numbers, directions and citations? | 98% to 100%, depending on the error type |
+| What does it miss? | Causes invented in wording it has no rule for, and two true figures swapped: 0% caught |
+| Does search find the right passage? | In the top five for 95% of 20 questions, against 26% by chance |
+| Is hybrid search better than vector search? | No, so the simpler vector search is the default |
+
+## How it works
+
+```mermaid
+flowchart LR
+  T[Ticker] --> F[Fundamentals] & D[Filings RAG] & M[Market] & E[Macro] & N[News]
+  F & D & M & E & N --> V[Valuation and score]
+  V --> B[Bull analyst] & R[Bear analyst] --> L[Lead analyst] --> C{Fact checker}
+  C -- rejected --> X[Revise] --> C
+  C -- supported --> P[Report]
+```
+
+Code calculates every number, and the language model only chooses and explains. The system also runs without a model: rules
+then write the report from the same evidence, and the report says so.
+
+| Area | Built with |
+|---|---|
+| Agents | LangGraph, LangChain, OpenAI structured outputs, MCP |
+| Retrieval | bge-small embeddings (ONNX), PostgreSQL with pgvector |
+| Analysis | pandas, NumPy, SciPy, scikit-learn, QuantStats |
+| Serving | FastAPI, SQLAlchemy, Pydantic, Streamlit, Plotly |
+| Quality | pytest, Ruff, Docker, GitHub Actions |
 
 | Six years of reported figures | What changed in the risk factors since last year |
 |---|---|
 | ![Revenue, cash flow and margin charts](docs/images/financials.png) | ![New paragraphs in this year's 10-K](docs/images/risk-changes.png) |
 
+## Project layout
+
+```text
+src/finagent/
+  sources/    clients for SEC EDGAR, Yahoo Finance, FRED and news
+  rag/        chunking, embeddings, vector search, risk factor comparison
+  analysis/   ratios, valuation, risk, scoring, portfolio construction
+  agents/     data agents, LangGraph workflow, fact checker, model access
+  service.py  shared by api.py, mcp_server.py and cli.py
+app/          Streamlit dashboard, which only talks to the API
+eval/         experiments behind the results above
+tests/        run without the network
+docs/         architecture and evaluation
+```
+
 ## Quick start
 
-You need [Docker](https://docs.docker.com/get-docker/) and [uv](https://docs.astral.sh/uv/) (which installs Python 3.12
-for you).
+You need [Docker](https://docs.docker.com/get-docker/).
+
+```bash
+cp .env.example .env      # then set SEC_USER_AGENT to your name and email
+docker compose up --build
+```
+
+Open the dashboard on http://localhost:8501. The API documentation is on http://localhost:8000/docs.
+
+The SEC refuses clients that do not name a contact, so company lookups fail until `SEC_USER_AGENT` is set. The first report
+for a company takes longer, because its filings are downloaded and embedded. Later ones reuse the index.
+
+### Run it without containers
+
+This suits development. It needs [uv](https://docs.astral.sh/uv/), which also installs Python 3.12.
 
 ```bash
 make setup        # installs dependencies and creates .env
+make db           # PostgreSQL with pgvector, in Docker
+make api
+make dashboard    # in a second terminal
 ```
 
-Open `.env` and set `SEC_USER_AGENT` to your name and email. The SEC refuses clients that do not name a contact.
-
-```bash
-make db           # PostgreSQL with pgvector
-make api          # REST API on http://localhost:8000/docs
-make dashboard    # in a second terminal: http://localhost:8501
-```
-
-`make up` runs all three in Docker instead. To use your own PostgreSQL, install pgvector 0.8 or newer and set
-`DATABASE_URL`.
-
-The first report for a company takes longer, because its filings are downloaded and embedded. Later ones reuse the index.
+To use your own PostgreSQL, install pgvector 0.8 or newer and set `DATABASE_URL`.
 
 ## Other ways to use it
 
@@ -73,6 +129,7 @@ Tests never use the network.
 
 ## Limits to know about
 
+- The language model writer has only been tested with stand-in replies, not yet with real OpenAI output.
 - US companies that file with the SEC only.
 - Yahoo Finance prices are delayed and for personal use. A commercial product needs a licensed feed.
 - The cash flow model is not used for banks, insurers or companies with negative free cash flow.

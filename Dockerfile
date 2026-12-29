@@ -3,7 +3,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.14 /uv /bin/uv
 RUN useradd --create-home app && mkdir -p /app /cache && chown app /app /cache
 USER app
 WORKDIR /app
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy CACHE_DIR=/cache PATH="/app/.venv/bin:$PATH"
+# UV_NO_CACHE keeps a second copy of every package out of the image.
+ENV UV_NO_CACHE=1 UV_COMPILE_BYTECODE=1 CACHE_DIR=/cache PATH="/app/.venv/bin:$PATH"
 COPY --chown=app pyproject.toml uv.lock README.md LICENSE ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY --chown=app . .
