@@ -77,7 +77,7 @@ class ResearchReport(BaseModel):
     company: str
     sector: str | None = None
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    mode: str = Field(description="LLM model name, or 'rule-based' when no key is configured")
+    mode: str = Field(description="Who wrote the text: the model's name, 'rule-based', or both")
     score: Score
     summary: list[Claim]
     bull_case: list[Claim]
@@ -110,6 +110,7 @@ class Passage(BaseModel):
 class Answer(BaseModel):
     question: str
     mode: str
+    note: str | None = Field(None, description="Why rules answered instead of a language model")
     claims: list[Claim]
     passages: list[Evidence]
     verification: Verification

@@ -92,7 +92,7 @@ def test_rejected_claims_are_repaired(sources, use_model):
     model = use_model(FakeModel(repairs=True))
     r = run()
     assert (r.verification.checked, r.verification.passed_first_time, r.verification.revisions) == (6, 3, 1)
-    assert not r.verification.removed and len(r.summary) == 2
+    assert not r.verification.removed and len(r.summary) == 2 and r.mode == "fake-model"
     repair = next(c for t, c in model.prompts if "rejected these claims" in t)
     assert "not in the cited evidence" in repair
 
@@ -105,13 +105,42 @@ def test_claims_that_stay_wrong_never_reach_the_report(sources, use_model, setti
     assert "9.90" not in " ".join(c.text for c in r.summary + r.bull_case + r.bear_case)
 
 
-def test_model_failure_falls_back_to_rules(sources, use_model):
+def test_model_failure_is_not_credited_to_the_model(sources, use_model):
+    class NoCredit(Exception):
+        status_code = 429
+
     def broken(*_):
-        raise TimeoutError
+        raise NoCredit("You have no credits remaining.")
 
     use_model(broken)
     r = run()
-    assert r.summary and any("language model failed" in g for g in r.data_gaps)
+    assert r.summary and r.mode == "rule-based"
+    notes = [g for g in r.data_gaps if "no credit left" in g]
+    assert len(notes) == 1 and all(part in notes[0] for part in ("summary", "bull case", "bear case"))
+
+
+def test_partly_written_reports_say_which_parts(sources, use_model):
+    fake = FakeModel(repairs=True)
+
+    def flaky(schema, task, content):
+        if "bear analyst" in task:
+            raise TimeoutError
+        return fake(schema, task, content)
+
+    use_model(flaky)
+    r = run()
+    assert r.mode == "fake-model (summary, bull) and rules"
+    assert any("TimeoutError" in g and "bear case" in g for g in r.data_gaps)
+
+
+@pytest.mark.parametrize("status, text, expected", [
+    (401, "bad key", "rejected the API key"), (404, "no model", "not available"),
+    (429, "insufficient_quota", "no credit"), (429, "slow down", "limiting"), (None, "boom", "failed (Exception)"),
+])  # fmt: skip
+def test_model_errors_are_explained(status, text, expected):
+    error = Exception(text)
+    error.status_code = status
+    assert expected in llm.explain(error)
 
 
 def test_third_party_text_cannot_close_its_wrapper(sources, use_model):

@@ -143,8 +143,9 @@ def ask(ticker: str, question: str) -> Answer:
         )
         for i, p in enumerate(store.search(company.ticker, question, k=6), start=1)
     ]
-    mode = llm.mode()
+    mode, note = llm.mode(), None
     if not llm.available() or not passages:
+        mode, note = "rule-based", None if llm.available() else "No language model is configured"
         claims = _quote_best_sentences(question, passages)
     else:
         try:
@@ -154,12 +155,15 @@ def ask(ticker: str, question: str) -> Answer:
                 "answer it, return no claims.",
                 f"Question: {question}\n\nEvidence:\n{llm.render(passages)}",
             ).claims
-        except Exception:
-            mode, claims = "rule-based", _quote_best_sentences(question, passages)
+        except Exception as exc:
+            reason = llm.explain(exc)
+            mode, note = "rule-based", reason[0].upper() + reason[1:]
+            claims = _quote_best_sentences(question, passages)
     good, bad = verifier.verify(claims, passages)
     return Answer(
         question=question,
         mode=mode,
+        note=note,
         claims=good,
         passages=passages,
         verification=Verification(

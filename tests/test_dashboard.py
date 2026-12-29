@@ -32,7 +32,8 @@ def dashboard(monkeypatch, sources, prices):  # noqa: F811
         ("GET", "/research/1"): finished,
         ("GET", "/research/1/markdown"): "# Acme",
         ("POST", "/portfolio"): built,
-        ("POST", "/ask"): {"mode": "rule-based", "claims": [claim], "passages": [passage]},
+        ("POST", "/ask"): {"mode": "rule-based", "note": "No language model is configured", "claims": [claim],
+                           "passages": [passage]},
     }  # fmt: skip
 
     def request(method, url, **_):

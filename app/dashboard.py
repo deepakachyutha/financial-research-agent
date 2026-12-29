@@ -279,8 +279,8 @@ def ask_page() -> None:
         with st.spinner("Searching the newest 10-K and 10-Q"):
             answer = api("POST", "/ask", json={"ticker": ticker.strip(), "question": question.strip()})
         evidence = {p["id"]: p for p in answer["passages"]}
-        if answer["mode"] == "rule-based":
-            st.caption("No language model is configured, so these are the closest sentences, quoted word for word.")
+        if answer["note"]:
+            st.caption(f"{esc(answer['note'])}, so these are the closest sentences, quoted word for word.")
         if answer["claims"]:
             show_claims(answer["claims"], evidence)
         else:

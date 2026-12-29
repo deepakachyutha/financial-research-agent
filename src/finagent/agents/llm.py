@@ -31,6 +31,20 @@ def mode() -> str:
     return get_settings().openai_model if available() else "rule-based"
 
 
+def explain(exc: Exception) -> str:
+    """Say what went wrong in words the person running the app can act on."""
+    status, detail = getattr(exc, "status_code", None), str(exc).lower()
+    if status == 401:
+        return "OpenAI rejected the API key"
+    if status == 404:
+        return f"the model {get_settings().openai_model} is not available to this OpenAI account"
+    if status == 429 and ("credit" in detail or "quota" in detail):
+        return "the OpenAI account has no credit left"
+    if status == 429:
+        return "OpenAI is limiting how often this account can call it"
+    return f"the language model failed ({type(exc).__name__})"
+
+
 def structured[T: BaseModel](schema: type[T], task: str, content: str) -> T:
     result = _client().with_structured_output(schema).invoke([("system", f"{RULES}\n\n{task}"), ("human", content)])
     if result is None:

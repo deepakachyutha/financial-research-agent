@@ -148,7 +148,7 @@ def filings_agent(company: sec.Company) -> dict:
     refs = store.ensure_indexed(company)
     if not refs:
         raise RuntimeError("no 10-K or 10-Q filings were found")
-    queries, gaps = DEFAULT_QUERIES, []
+    queries, gaps, failures = DEFAULT_QUERIES, [], []
     if llm.available():
         try:
             plan = llm.structured(
@@ -159,7 +159,7 @@ def filings_agent(company: sec.Company) -> dict:
             )
             queries = [q for q in plan.queries if q.strip()][:8] or DEFAULT_QUERIES
         except Exception as exc:
-            gaps.append(f"filings: query planning failed ({type(exc).__name__}), so standard queries were used")
+            failures.append(("filing search plan", llm.explain(exc)))
     passages = {}
     for query in queries:
         for p in store.search(company.ticker, query, k=2):
@@ -197,7 +197,7 @@ def filings_agent(company: sec.Company) -> dict:
             )
     else:
         gaps.append("filings: risk factors could not be compared year over year")
-    return {"evidence": found, "risk_changes": changes, "gaps": gaps}
+    return {"evidence": found, "risk_changes": changes, "gaps": gaps, "llm_failures": failures}
 
 
 def market_agent(company: sec.Company) -> dict:

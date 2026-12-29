@@ -43,6 +43,8 @@ class State(TypedDict, total=False):
     company: sec.Company
     evidence: Annotated[list[Evidence], operator.add]
     gaps: Annotated[list[str], operator.add]
+    llm_sections: Annotated[list[str], operator.add]  # the sections a language model really wrote
+    llm_failures: Annotated[list[tuple[str, str]], operator.add]  # (what it was asked for, why it failed)
     fundamentals: dict[str, Any]
     market: dict[str, Any]
     macro: dict[str, Any]
@@ -156,11 +158,12 @@ def _writer(section: str) -> Callable[[State], State]:
                 case = "\n".join(f"- {c.text} {c.evidence_ids}" for c in state["drafts"].get(side, []))
                 content += f"\n\nThe {side} case:\n{case}"
         try:
-            return {"drafts": {section: llm.structured(ClaimList, _TASKS[section], content).claims}}
+            claims = llm.structured(ClaimList, _TASKS[section], content).claims
+            return {"drafts": {section: claims}, "llm_sections": [section]}
         except Exception as exc:
             return {
                 "drafts": {section: _by_rule(section, evidence)},
-                "gaps": [f"{section}: the language model failed ({type(exc).__name__}), so rules wrote this part"],
+                "llm_failures": [(section if section == "summary" else f"{section} case", llm.explain(exc))],
             }
 
     return node
@@ -206,6 +209,23 @@ def revise(state: State) -> State:
     return {"drafts": drafts, "verification": stats}
 
 
+def _written_by(state: State) -> str:
+    """Name the model only for what it wrote: a configured model may still have failed."""
+    written = set(state.get("llm_sections") or [])
+    if not written:
+        return "rule-based"
+    if written == set(SECTIONS):
+        return llm.mode()
+    return f"{llm.mode()} ({', '.join(s for s in SECTIONS if s in written)}) and rules"
+
+
+def _failure_notes(state: State) -> list[str]:
+    parts: dict[str, list[str]] = {}
+    for part, reason in state.get("llm_failures") or []:
+        parts.setdefault(reason, []).append(part)
+    return [f"AI writing: {reason}, so rules produced the {', '.join(p)}." for reason, p in parts.items()]
+
+
 def publish(state: State) -> State:
     stats = state["verification"].model_copy(
         update={"removed": [RejectedClaim(claim=c, reasons=r) for _, c, r in state["rejected"]]}
@@ -215,7 +235,7 @@ def publish(state: State) -> State:
         ticker=company.ticker,
         company=company.name,
         sector=((state.get("market") or {}).get("profile") or {}).get("sector") or company.industry,
-        mode=llm.mode(),
+        mode=_written_by(state),
         score=state["score"],
         summary=drafts["summary"],
         bull_case=drafts["bull"],
@@ -227,7 +247,7 @@ def publish(state: State) -> State:
         risk_changes=state.get("risk_changes"),
         evidence=state["evidence"],
         verification=stats,
-        data_gaps=state.get("gaps") or [],
+        data_gaps=_failure_notes(state) + (state.get("gaps") or []),
     )
     return {"report": report}
 
